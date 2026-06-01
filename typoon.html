@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>한의원 타이쿤</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif; background:#10243a; overflow:hidden; }
+  #wrap { position:relative; width:100vw; height:100vh; display:flex; align-items:center; justify-content:center; }
+  canvas { background:#f3ead6; display:block; max-width:100%; max-height:100%; touch-action:none; border-radius:10px; box-shadow:0 10px 40px rgba(0,0,0,0.4); }
+  #ui { position:absolute; top:10px; left:50%; transform:translateX(-50%); width:min(96vw,460px); display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; z-index:6; }
+  .stat { background:rgba(13,26,44,0.74); color:#fff; border:1px solid rgba(255,255,255,0.15); border-radius:10px; padding:6px 12px; font-size:13px; font-weight:700; line-height:1.5; }
+  .stat b { color:#ffd84d; }
+  #repbox { text-align:right; }
+  .bar { width:122px; height:6px; background:rgba(255,255,255,0.2); border-radius:3px; margin:4px 0 2px auto; overflow:hidden; }
+  #repbar { height:100%; width:30%; background:linear-gradient(90deg,#ffce54,#7bd88f); transition:width 0.2s; }
+  #counts { font-size:11px; opacity:0.85; }
+  #hire { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); width:min(96vw,460px); display:flex; flex-wrap:wrap; gap:6px; z-index:6; }
+  .hbtn { flex:1 1 46%; pointer-events:auto; background:#ffd84d; color:#3a2c00; border:none; border-radius:11px; padding:7px 6px; font-size:12.5px; font-weight:800; cursor:pointer; line-height:1.3; box-shadow:0 3px 0 #c9a92f; }
+  .hbtn small { display:block; font-size:11px; font-weight:700; opacity:0.85; }
+  .hbtn:disabled { background:#9aa3ad; box-shadow:0 3px 0 #79818a; cursor:not-allowed; color:#3a3f44; }
+  .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:#fff; background:rgba(9,18,32,0.93); padding:24px; gap:16px; z-index:10; }
+  .hidden { display:none !important; }
+  h1 { font-size:26px; }
+  p { font-size:14px; opacity:0.92; line-height:1.7; max-width:400px; }
+  button.big { background:#ffd84d; color:#222; border:none; padding:13px 34px; font-size:18px; font-weight:800; border-radius:999px; cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="460" height="760"></canvas>
+  <div id="ui" class="hidden">
+    <div class="stat" id="money">💰 <b>₩0</b></div>
+    <div class="stat" id="timer">⏱ <b id="timeval">3:00</b></div>
+    <div class="stat" id="repbox">⭐ 평판 <b id="repval">30</b>
+      <div class="bar"><div id="repbar"></div></div>
+      <div id="counts">🙆 0 · 😡 0</div>
+    </div>
+  </div>
+  <div id="hire" class="hidden">
+    <button class="hbtn" id="buyBed">🛏 침대 추가<small id="bedCost">₩60,000</small></button>
+    <button class="hbtn" id="buySeat">🪑 좌석 추가<small id="seatCost">₩25,000</small></button>
+    <button class="hbtn" id="hireGuide">👩‍⚕️ 안내원<small id="guideCost">₩60,000</small></button>
+    <button class="hbtn" id="hireCashier">🧑‍💼 수납원<small id="cashierCost">₩60,000</small></button>
+  </div>
+  <div id="startScreen" class="overlay">
+    <h1>🏥 한의원 타이쿤</h1>
+    <p>당신은 원장님! <b>방향키 / WASD</b> 또는 <b>화면 드래그</b>로 직접 움직이세요.<br><br>
+    1️⃣ 입구의 <b>환자(🙋)</b>에게 다가가면 따라와요 → 빈 <b>침대</b>로 데려가면 진료 시작.<br>
+    2️⃣ 진료 끝난 <b>💵 환자</b>는 데스크 앞으로. 데스크 근처로 가면 자동 수납!<br>
+    3️⃣ 🌿 <b>한약 환자</b>(초록·드묾)는 <b>한약 진료실</b>로 데려가요. ₩100,000!<br>
+    4️⃣ ⭐ <b>평판</b>이 오르면 환자가 더 많이 와요. 빡쳐서 나가면 평판 ↓.<br>
+    5️⃣ 돈 모아 <b>침대·좌석·안내원·수납원</b>을 늘리세요.</p>
+    <button class="big" id="startBtn">시작하기</button>
+  </div>
+  <div id="endScreen" class="overlay hidden">
+    <h1>⏰ 영업 종료!</h1>
+    <p style="font-size:17px;">오늘의 총 매출<br><b id="endMoney" style="font-size:32px;color:#ffd84d;">₩0</b></p>
+    <p id="endStats" style="opacity:0.9;">🙆 진료 0명 · 😡 이탈 0명 · ⭐ 평판 0</p>
+    <button class="big" id="restartBtn">다시 하기</button>
+  </div>
+</div>
+<script>
+const cv=document.getElementById('game'), ctx=cv.getContext('2d');
+const W=cv.width, H=cv.height;
+
+// ===== 레이아웃 =====
+const bedSlots=[{x:100,y:100},{x:250,y:100},{x:100,y:195},{x:250,y:195},{x:100,y:290},{x:250,y:290}];
+let beds=[];
+for(let i=0;i<3;i++){ const s=bedSlots[i]; beds.push({x:s.x,y:s.y,w:130,h:66,occupant:null,reserved:false}); }
+const MAX_BEDS=6;
+
+const room={x:330,y:85,w:122,h:205};
+const herbBeds=[{x:391,y:172,w:104,h:62,occupant:null,reserved:false}];
+
+const desk={x:50,y:360,w:300,h:44};
+const deskCenter={x:desk.x+desk.w/2, y:desk.y+desk.h/2};
+const payQueue=[{x:90,y:445,taken:null},{x:160,y:445,taken:null},{x:230,y:445,taken:null},{x:300,y:445,taken:null}];
+const guideHome={x:415,y:355};
+
+const seatSlots=[{x:70,y:505},{x:150,y:505},{x:230,y:505},{x:310,y:505},{x:390,y:505},{x:70,y:565},{x:150,y:565},{x:230,y:565},{x:310,y:565},{x:390,y:565}];
+let waitSpots=[];
+for(let i=0;i<3;i++){ const s=seatSlots[i]; waitSpots.push({x:s.x,y:s.y,taken:null}); }
+const MAX_SEATS=10;
+const door={x:230,y:688};
+
+const FACES=['🧑','👵','👴','🧓','👩','👨','🧕','👨‍🦰','👩‍🦱','🧔'];
+const FEE_REG=15000, FEE_HERB=100000;
+const TREAT_TIME=300, HERB_TREAT=480, WAIT_PATIENCE=1700, COLLECT_CD=22;
+const REP_GAIN_REG=1.2, REP_GAIN_HERB=3.5, REP_LOSS=4.5;
+
+let patients=[], guides=[], cashiers=[], floats=[];
+let nextId=1, money=0, served=0, lost=0, elapsed=0, spawnTimer=0, running=false, reputation=30;
+let guideCount=0, cashierCount=0;
+const LIMIT_MS=180000; let startTime=0, ended=false;
+const player={x:200,y:610,speed:3.5,leading:null,cd:0,target:null,lock:null};
+function mmss(ms){ const t=Math.max(0,Math.ceil(ms/1000)); const m=Math.floor(t/60), s=t%60; return m+':'+(s<10?'0':'')+s; }
+
+function won(n){ return '₩'+Math.round(n).toLocaleString('ko-KR'); }
+function bedCost(){ return 60000+(beds.length-3)*70000; }
+function seatCost(){ return 25000+(waitSpots.length-3)*20000; }
+function guideCost(){ return 60000+guideCount*45000; }
+function cashierCost(){ return 60000+cashierCount*45000; }
+function rand(a){ return a[(Math.random()*a.length)|0]; }
+function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+function getP(id){ return patients.find(p=>p.id===id); }
+function step(o,tx,ty,sp){ const dx=tx-o.x,dy=ty-o.y,d=Math.hypot(dx,dy); if(d<=sp){o.x=tx;o.y=ty;return true;} o.x+=dx/d*sp;o.y+=dy/d*sp;return false; }
+function freeWait(){ return waitSpots.findIndex(s=>!s.taken); }
+function floatText(t,x,y,c){ floats.push({t:t,x:x,y:y,life:55,c:c||'#1f8f4e'}); }
+function addRep(d){ reputation=Math.max(0,Math.min(100,reputation+d)); }
+function freeBedFor(p){ const arr=p.herbal?herbBeds:beds; for(const b of arr){ if(!b.occupant&&!b.reserved) return b; } return null; }
+function clearSpots(p){
+  if(p.waitSpot>=0 && waitSpots[p.waitSpot] && waitSpots[p.waitSpot].taken===p.id) waitSpots[p.waitSpot].taken=null;
+  if(p.paySpot>=0 && payQueue[p.paySpot].taken===p.id) payQueue[p.paySpot].taken=null;
+  if(p.bedRef && p.bedRef.occupant===p.id) p.bedRef.occupant=null;
+  p.waitSpot=-1; p.paySpot=-1; p.bedRef=null; p.claimedBy=null;
+}
+
+// ===== 입력 =====
+const keys={};
+addEventListener('keydown',e=>{ const k=e.key.toLowerCase(); keys[k]=true; if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault(); });
+addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=false; });
+let pdown=false;
+cv.addEventListener('pointerdown',e=>{ pdown=true; setTarget(e); });
+cv.addEventListener('pointermove',e=>{ if(pdown) setTarget(e); });
+addEventListener('pointerup',()=>{ pdown=false; });
+function setTarget(e){ const r=cv.getBoundingClientRect(); player.target={ x:(e.clientX-r.left)*(W/r.width), y:(e.clientY-r.top)*(H/r.height) }; }
+
+// ===== 로직 =====
+function trySpawn(){
+  const si=freeWait(); if(si<0) return;
+  const herbal = Math.random() < (0.004 + reputation/100*0.10);
+  const p={ id:nextId++, x:door.x, y:H+18, state:'in', emoji:rand(FACES), herbal:herbal, fee:herbal?FEE_HERB:FEE_REG, treat:0, patience:WAIT_PATIENCE, leaderRef:null, claimedBy:null, waitSpot:si, paySpot:-1, bedRef:null, payWait:0 };
+  waitSpots[si].taken=p.id; patients.push(p);
+}
+function assignPay(p){ const i=payQueue.findIndex(s=>!s.taken); if(i>=0){ p.paySpot=i; payQueue[i].taken=p.id; return true; } return false; }
+function totalTreat(p){ return p.herbal?HERB_TREAT:TREAT_TIME; }
+
+function updatePatient(p){
+  switch(p.state){
+    case 'in': { const s=waitSpots[p.waitSpot]; if(s && step(p,s.x,s.y,1.7)) p.state='wait'; break; }
+    case 'wait': { if(!p.claimedBy){ p.patience--; if(p.patience<=0){ lost++; addRep(-REP_LOSS); floatText('😡 평판↓',p.x,p.y-10,'#e04646'); clearSpots(p); p.state='leave'; } } break; }
+    case 'follow': { const L=p.leaderRef; if(L){ const dx=L.x-p.x,dy=L.y-p.y,d=Math.hypot(dx,dy); if(d>24){ const sp=Math.min(d-22,3.9); p.x+=dx/d*sp; p.y+=dy/d*sp; } } break; }
+    case 'treat': { p.treat--; if(p.treat<=0){ if(p.bedRef && p.bedRef.occupant===p.id) p.bedRef.occupant=null; p.bedRef=null; p.state='todesk'; } break; }
+    case 'todesk': { if(p.paySpot<0){ if(!assignPay(p)){ step(p,200,475,1.7); break; } } const s=payQueue[p.paySpot]; if(step(p,s.x,s.y,1.7)){ p.state='pay'; p.payWait=0; } break; }
+    case 'pay': { p.payWait++; break; }
+    case 'leave': { if(step(p,door.x,H+34,2.3)){ clearSpots(p); p._remove=true; } break; }
+  }
+}
+
+function tryCollect(c){
+  if(c.cd>0){ c.cd--; return; }
+  let best=null;
+  for(const p of patients){ if(p.state==='pay'){ if(!best||p.payWait>best.payWait) best=p; } }
+  if(best){ money+=best.fee; served++; addRep(best.herbal?REP_GAIN_HERB:REP_GAIN_REG); floatText('+'+won(best.fee),best.x,best.y-10,best.herbal?'#1f8f4e':'#1f8f4e'); if(best.paySpot>=0){ payQueue[best.paySpot].taken=null; best.paySpot=-1; } best.state='leave'; c.cd=COLLECT_CD; }
+}
+
+function updateGuide(g){
+  if(g.state==='idle'){
+    const p=patients.find(x=>x.state==='wait' && !x.claimedBy && freeBedFor(x));
+    if(p){ const b=freeBedFor(p); p.claimedBy=g.id; b.reserved=true; g.pid=p.id; g.bed=b; g.state='toP'; }
+    else step(g,guideHome.x,guideHome.y,g.speed);
+    return;
+  }
+  const p=getP(g.pid);
+  if(!p){ if(g.bed) g.bed.reserved=false; g.state='idle'; g.pid=null; g.bed=null; return; }
+  if(g.state==='toP'){
+    if(p.state!=='wait'){ if(g.bed) g.bed.reserved=false; g.state='idle'; g.pid=null; g.bed=null; return; }
+    if(step(g,p.x,p.y,g.speed)){ if(p.waitSpot>=0 && waitSpots[p.waitSpot] && waitSpots[p.waitSpot].taken===p.id) waitSpots[p.waitSpot].taken=null; p.waitSpot=-1; p.state='follow'; p.leaderRef=g; g.state='lead'; }
+    return;
+  }
+  if(g.state==='lead'){
+    const b=g.bed;
+    if(step(g,b.x,b.y,g.speed)){ b.occupant=p.id; b.reserved=false; p.bedRef=b; p.state='treat'; p.treat=totalTreat(p); p.x=b.x; p.y=b.y; p.leaderRef=null; p.claimedBy=null; g.state='idle'; g.pid=null; g.bed=null; }
+    return;
+  }
+}
+
+function updatePlayer(){
+  if(player.lock){ const lp=getP(player.lock); if(lp && lp.state==='treat'){ player.x=room.x+room.w/2; player.y=room.y+room.h-22; player.target=null; return; } else { player.lock=null; } }
+  let mx=0,my=0;
+  if(keys['arrowleft']||keys['a']) mx-=1;
+  if(keys['arrowright']||keys['d']) mx+=1;
+  if(keys['arrowup']||keys['w']) my-=1;
+  if(keys['arrowdown']||keys['s']) my+=1;
+  if(mx||my){ player.target=null; const d=Math.hypot(mx,my); player.x+=mx/d*player.speed; player.y+=my/d*player.speed; }
+  else if(player.target){ if(step(player,player.target.x,player.target.y,player.speed)) player.target=null; }
+  player.x=Math.max(16,Math.min(W-16,player.x));
+  player.y=Math.max(34,Math.min(H-8,player.y));
+
+  if(player.leading==null){
+    const p=patients.find(x=>x.state==='wait' && !x.claimedBy && dist(player,x)<32);
+    if(p){ if(p.waitSpot>=0 && waitSpots[p.waitSpot] && waitSpots[p.waitSpot].taken===p.id) waitSpots[p.waitSpot].taken=null; p.waitSpot=-1; p.state='follow'; p.leaderRef=player; p.claimedBy='player'; player.leading=p.id; }
+  } else {
+    const p=getP(player.leading);
+    if(!p || p.state!=='follow'){ player.leading=null; }
+    else { const arr=p.herbal?herbBeds:beds; const b=arr.find(bd=>!bd.occupant && !bd.reserved && dist(player,bd)<50);
+      if(b){ b.occupant=p.id; p.bedRef=b; p.state='treat'; p.treat=totalTreat(p); p.x=b.x; p.y=b.y; p.leaderRef=null; p.claimedBy=null; player.leading=null; if(p.herbal) player.lock=p.id; } }
+  }
+  if(dist(player,deskCenter)<130) tryCollect(player); else if(player.cd>0) player.cd--;
+}
+
+function update(){
+  const remain=LIMIT_MS-(performance.now()-startTime);
+  const tv=document.getElementById('timeval'); tv.textContent=mmss(remain); tv.style.color=remain<30000?'#ff7676':'#ffd84d';
+  if(remain<=0 && !ended){ endGame(); return; }
+  elapsed++; spawnTimer++;
+  const interval=Math.max(45, Math.round(165 - reputation*1.05));
+  if(spawnTimer>=interval){ spawnTimer=0; trySpawn(); }
+  updatePlayer();
+  cashiers.forEach(c=>{ step(c,c.hx,c.hy,c.speed); tryCollect(c); });
+  guides.forEach(updateGuide);
+  patients.forEach(updatePatient);
+  patients=patients.filter(p=>!p._remove);
+  floats.forEach(f=>{ f.y-=0.6; f.life--; });
+  floats=floats.filter(f=>f.life>0);
+  document.getElementById('money').innerHTML='💰 <b>'+won(money)+'</b>';
+  document.getElementById('repval').textContent=Math.round(reputation);
+  document.getElementById('repbar').style.width=reputation+'%';
+  document.getElementById('counts').textContent='🙆 '+served+' · 😡 '+lost;
+  document.getElementById('bedCost').textContent=beds.length>=MAX_BEDS?'최대':won(bedCost());
+  document.getElementById('seatCost').textContent=waitSpots.length>=MAX_SEATS?'최대':won(seatCost());
+  document.getElementById('guideCost').textContent=guideCount>=4?'최대':won(guideCost());
+  document.getElementById('cashierCost').textContent=cashierCount>=4?'최대':won(cashierCost());
+  document.getElementById('buyBed').disabled=money<bedCost()||beds.length>=MAX_BEDS;
+  document.getElementById('buySeat').disabled=money<seatCost()||waitSpots.length>=MAX_SEATS;
+  document.getElementById('hireGuide').disabled=money<guideCost()||guideCount>=4;
+  document.getElementById('hireCashier').disabled=money<cashierCost()||cashierCount>=4;
+}
+
+// ===== 그리기 =====
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function person(x,y,ring,emoji,r){ r=r||15;
+  ctx.fillStyle='rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.ellipse(x,y+r-1,r*0.85,r*0.38,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle=ring; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  ctx.font=(r+5)+'px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(emoji,x,y+1);
+}
+function bubble(x,y,txt,bg){ ctx.font='700 11px sans-serif'; const w=ctx.measureText(txt).width+12;
+  ctx.fillStyle=bg||'rgba(0,0,0,0.7)'; roundRect(x-w/2,y-28,w,16,6); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(txt,x,y-20);
+}
+function drawBackground(){
+  ctx.fillStyle='#f3ead6'; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#eaf3ee'; ctx.fillRect(0,0,W,340);
+  ctx.fillStyle='#f7eede'; ctx.fillRect(0,470,W,H-470);
+  ctx.strokeStyle='rgba(150,120,80,0.10)'; ctx.lineWidth=1;
+  for(let y=40;y<H;y+=40){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  ctx.fillStyle='rgba(60,110,80,0.55)'; ctx.font='700 13px sans-serif'; ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+  ctx.fillText('🛏 진료실', 12, 22);
+  ctx.fillText('🪑 대기실', 12, 492);
+  ctx.fillStyle='#8a5a2b'; ctx.fillRect(door.x-34,H-10,68,10);
+  ctx.fillStyle='#b07d44'; ctx.fillRect(door.x-30,H-8,60,8);
+  ctx.fillStyle='rgba(60,110,80,0.55)'; ctx.textAlign='center'; ctx.fillText('입구', door.x, H-14);
+  // 대기 좌석 빈자리 표시
+  waitSpots.forEach(s=>{ if(!s.taken){ ctx.strokeStyle='rgba(150,110,60,0.35)'; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.arc(s.x,s.y,15,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle='rgba(150,110,60,0.4)'; ctx.font='15px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('🪑',s.x,s.y); } });
+}
+function drawBedObj(b,herb){
+  ctx.fillStyle=b.occupant?(herb?'#cfe6c2':'#cfe3d6'):(b.reserved?'#e6efde':(herb?'#dcecd0':'#dfeee6'));
+  roundRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h,9); ctx.fill();
+  ctx.strokeStyle=herb?'#8fbf7e':'#9cbcab'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#ffffff'; roundRect(b.x-b.w/2+7,b.y-b.h/2+7,24,b.h-14,5); ctx.fill();
+  if(b.occupant){ const p=getP(b.occupant);
+    if(p){ person(b.x+12,b.y,herb?'#aad79a':'#bcd8c8',p.emoji,14);
+      const pct=1-p.treat/totalTreat(p);
+      ctx.fillStyle='rgba(0,0,0,0.15)'; roundRect(b.x-b.w/2+7,b.y+b.h/2-10,b.w-14,6,3); ctx.fill();
+      ctx.fillStyle=herb?'#2f9e44':'#2bb673'; roundRect(b.x-b.w/2+7,b.y+b.h/2-10,(b.w-14)*pct,6,3); ctx.fill();
+    }
+  } else { ctx.fillStyle='rgba(80,140,110,0.4)'; ctx.font='20px serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(herb?'🌿':'🛏',b.x+18,b.y); }
+}
+function drawHerbRoom(){
+  ctx.fillStyle='#eef6e8'; roundRect(room.x,room.y,room.w,room.h,12); ctx.fill();
+  ctx.strokeStyle='#9cc090'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#4f7a3f'; ctx.font='700 12px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+  ctx.fillText('🌿 한약 진료실', room.x+room.w/2, room.y+20);
+  ctx.fillStyle='rgba(80,120,60,0.75)'; ctx.font='700 11px sans-serif';
+  ctx.fillText('₩100,000', room.x+room.w/2, room.y+36);
+  herbBeds.forEach(b=>drawBedObj(b,true));
+}
+function drawDesk(){
+  ctx.fillStyle='#7a4a23'; roundRect(desk.x,desk.y,desk.w,desk.h,8); ctx.fill();
+  ctx.fillStyle='#9c6a36'; roundRect(desk.x,desk.y,desk.w,12,8); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.font='700 13px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('💳 데스크 (수납)', deskCenter.x, deskCenter.y+4);
+  payQueue.forEach(s=>{ ctx.strokeStyle='rgba(120,120,120,0.3)'; ctx.setLineDash([4,4]); ctx.beginPath(); ctx.arc(s.x,s.y,14,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]); });
+}
+function draw(){
+  drawBackground();
+  beds.forEach(b=>drawBedObj(b,false));
+  drawHerbRoom();
+  drawDesk();
+  patients.forEach(p=>{
+    if(p.state==='treat') return;
+    let ring = p.herbal?'#7bc47f':'#e7c9a0';
+    if(p.state==='wait' && !p.herbal) ring=p.patience<400?'#e06a6a':'#f0c987';
+    if((p.state==='pay'||p.state==='todesk') && !p.herbal) ring='#9ec8f0';
+    person(p.x,p.y,ring,p.emoji,15);
+    if(p.state==='wait'){ bubble(p.x,p.y,p.herbal?'🌿 한약방으로':'🙋 안내', p.herbal?'rgba(40,130,60,0.88)':(p.patience<400?'rgba(200,50,50,0.85)':'rgba(0,0,0,0.7)'));
+      const pct=Math.max(0,p.patience/WAIT_PATIENCE);
+      ctx.fillStyle='rgba(0,0,0,0.15)'; ctx.fillRect(p.x-15,p.y+16,30,4);
+      ctx.fillStyle=pct<0.25?'#e04646':'#f0a93a'; ctx.fillRect(p.x-15,p.y+16,30*pct,4);
+    } else if(p.state==='follow') bubble(p.x,p.y,p.herbal?'➡ 한약방으로':'➡ 따라가는 중',p.herbal?'rgba(40,130,60,0.85)':'rgba(60,120,200,0.8)');
+    else if(p.state==='pay'||p.state==='todesk') bubble(p.x,p.y,p.herbal?'💵 10만원':'💵 수납','rgba(40,120,80,0.85)');
+  });
+  guides.forEach(g=> person(g.x,g.y,'#8fb6e8','💁‍♀️',15));
+  cashiers.forEach(c=> person(c.x,c.y,'#8fd8a8','🧑‍💼',15));
+  person(player.x,player.y,'#ffd84d','🧑‍⚕️',17);
+  ctx.fillStyle='#7a5c00'; ctx.font='700 10px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('원장님', player.x, player.y+27);
+  if(player.lock){ const lp=getP(player.lock); if(lp){ bubble(player.x,player.y-4,'🌿 진료 중...','rgba(40,130,60,0.9)'); const pct=1-lp.treat/HERB_TREAT; ctx.fillStyle='rgba(0,0,0,0.18)'; roundRect(player.x-20,player.y+31,40,6,3); ctx.fill(); ctx.fillStyle='#2f9e44'; roundRect(player.x-20,player.y+31,40*pct,6,3); ctx.fill(); } }
+  floats.forEach(f=>{ ctx.globalAlpha=Math.max(0,f.life/55); ctx.fillStyle=f.c; ctx.font='700 14px sans-serif'; ctx.textAlign='center'; ctx.fillText(f.t,f.x,f.y); ctx.globalAlpha=1; });
+}
+
+function loop(){ if(!running) return; update(); draw(); requestAnimationFrame(loop); }
+function start(){ document.getElementById('startScreen').classList.add('hidden'); document.getElementById('ui').classList.remove('hidden'); document.getElementById('hire').classList.remove('hidden'); running=true; ended=false; startTime=performance.now(); trySpawn(); loop(); }
+function endGame(){ running=false; ended=true; document.getElementById('endMoney').textContent=won(money); document.getElementById('endStats').textContent='🙆 진료 '+served+'명 · 😡 이탈 '+lost+'명 · ⭐ 평판 '+Math.round(reputation); document.getElementById('endScreen').classList.remove('hidden'); }
+document.getElementById('startBtn').onclick=start;
+document.getElementById('restartBtn').onclick=()=>location.reload();
+document.getElementById('buyBed').onclick=()=>{ if(money>=bedCost()&&beds.length<MAX_BEDS){ money-=bedCost(); const s=bedSlots[beds.length]; beds.push({x:s.x,y:s.y,w:130,h:66,occupant:null,reserved:false}); floatText('🛏 침대 추가!',s.x,s.y,'#1f8f4e'); } };
+document.getElementById('buySeat').onclick=()=>{ if(money>=seatCost()&&waitSpots.length<MAX_SEATS){ money-=seatCost(); const s=seatSlots[waitSpots.length]; waitSpots.push({x:s.x,y:s.y,taken:null}); floatText('🪑 좌석 추가!',s.x,s.y,'#2b6fd0'); } };
+document.getElementById('hireGuide').onclick=()=>{ if(money>=guideCost()&&guideCount<4){ money-=guideCost(); guides.push({x:guideHome.x,y:guideHome.y,speed:2.5,state:'idle',pid:null,bed:null}); guideCount++; floatText('안내원 고용!',guideHome.x,guideHome.y-14,'#2b6fd0'); } };
+document.getElementById('hireCashier').onclick=()=>{ if(money>=cashierCost()&&cashierCount<4){ money-=cashierCost(); const hx=desk.x+45+cashierCount*48, hy=desk.y-15; cashiers.push({x:hx,y:hy,hx:hx,hy:hy,speed:2.5,cd:0}); cashierCount++; floatText('수납원 고용!',hx,hy-14,'#1f8f4e'); } };
+</script>
+</body>
+</html>
